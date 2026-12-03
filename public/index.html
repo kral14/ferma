@@ -205,9 +205,8 @@
         });
       }
 
-      if (isMobile) {
-        config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-      }
+      var dpr = window.devicePixelRatio || 1;
+      config.devicePixelRatio = isMobile ? Math.min(dpr, 2.25) : Math.min(dpr, 3.0);
 
       document.querySelector("#unity-loading-bar").style.display = "block";
 

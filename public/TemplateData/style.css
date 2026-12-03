@@ -1,0 +1,159 @@
+html, body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #1c2817;
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#unity-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #1c2817;
+}
+
+#unity-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  background: #1c2817;
+  outline: none;
+}
+
+#unity-loading-bar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: none;
+  z-index: 20;
+}
+
+#unity-logo {
+  width: 154px;
+  height: 130px;
+  background: url('unity-logo-dark.png') no-repeat center;
+  margin: 0 auto;
+}
+
+#unity-progress-bar-empty {
+  width: 160px;
+  height: 18px;
+  margin: 10px auto 0;
+  background: url('progress-bar-empty-dark.png') no-repeat center;
+  background-size: contain;
+}
+
+#unity-progress-bar-full {
+  width: 0%;
+  height: 18px;
+  background: url('progress-bar-full-dark.png') no-repeat left center;
+  background-size: cover;
+}
+
+#unity-footer {
+  display: none !important;
+}
+
+#unity-warning {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.95);
+  color: #222;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-family: sans-serif;
+  font-size: 13px;
+  display: none;
+  z-index: 40;
+}
+
+#ferma-fs-btn {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 9999;
+  background: rgba(230, 126, 34, 0.92);
+  color: #fff;
+  border: 2px solid #ffe082;
+  border-radius: 10px;
+  padding: 8px 13px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+
+#ferma-fs-btn:active {
+  transform: scale(0.95);
+}
+
+#ferma-fs-btn.is-fs {
+  opacity: 0.62;
+  padding: 5px 9px;
+  font-size: 11px;
+}
+
+#ferma-rotate-hint {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9998;
+  background: rgba(34, 52, 24, 0.92);
+  color: #fff8dc;
+  border: 1.5px solid #ffd166;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  max-width: 92vw;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+#ferma-rotate-close {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+#ferma-ios-tip {
+  position: fixed;
+  left: 50%;
+  bottom: max(54px, calc(env(safe-area-inset-bottom) + 44px));
+  transform: translateX(-50%);
+  z-index: 35;
+  background: rgba(24, 34, 18, 0.92);
+  color: #fff;
+  border: 1px solid rgba(255, 209, 102, 0.7);
+  border-radius: 12px;
+  padding: 10px 14px;
+  max-width: min(90vw, 360px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  display: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}

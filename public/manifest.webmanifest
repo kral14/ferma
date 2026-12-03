@@ -1,0 +1,17 @@
+{
+  "name": "Ferma 3D: Qızıl Vadi",
+  "short_name": "Ferma 3D",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1c2817",
+  "theme_color": "#3c6e28",
+  "icons": [
+    {
+      "src": "TemplateData/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ]
+}

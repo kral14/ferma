@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="az">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#3c6e28">
+    <title>Ferma3D</title>
+    <link rel="manifest" href="manifest.webmanifest?v=5">
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="stylesheet" href="TemplateData/style.css?v=5">
+  </head>
+  <body>
+    <div id="unity-container">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+      <div id="unity-loading-bar">
+        <div id="unity-logo"></div>
+        <div id="unity-progress-bar-empty">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+      </div>
+      <div id="unity-warning"></div>
+      <div id="ferma-rotate-hint" role="button" tabindex="0">
+        <span id="ferma-rotate-txt">🔄 Tam ekran və yana çevirmək üçün toxunun</span>
+        <span id="ferma-rotate-close" aria-label="Bağla">✕</span>
+      </div>
+      <button id="ferma-fs-btn" type="button" aria-label="Tam ekran">⛶ Tam Ekran</button>
+      <div id="ferma-ios-tip">
+        iPhone/iPad Safari-də tam ekran üçün alt/üst paneldən <b>Paylaş (Share)</b> → <b>Əsas Ekrana Əlavə Et</b> seçin.
+      </div>
+    </div>
+    <script>
+      var container = document.querySelector("#unity-container");
+      var canvas = document.querySelector("#unity-canvas");
+      var fsBtn = document.querySelector("#ferma-fs-btn");
+      var rotateHint = document.querySelector("#ferma-rotate-hint");
+      var rotateClose = document.querySelector("#ferma-rotate-close");
+      var rotateDismissed = false;
+      var iosTip = document.querySelector("#ferma-ios-tip");
+      var unityApp = null;
+      var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var isStandalone = window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+      function isFullscreenActive() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || isStandalone);
+      }
+
+      function updateFsButtonVisibility() {
+        if (rotateHint) {
+          var isPortrait = window.innerHeight > window.innerWidth;
+          rotateHint.style.display = (isMobile && isPortrait && !rotateDismissed) ? "inline-flex" : "none";
+        }
+        if (!fsBtn) return;
+        if (isStandalone) {
+          fsBtn.style.display = "none";
+          return;
+        }
+        var active = isFullscreenActive();
+        fsBtn.style.display = "inline-flex";
+        fsBtn.textContent = active ? "⤡ Tam Ekrandan Çıx" : "⛶ Tam Ekran";
+        fsBtn.className = active ? "is-fs" : "";
+      }
+
+      function tryLockLandscape() {
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock("landscape").catch(function() {});
+          }
+        } catch (e) {}
+      }
+
+      function exitAppFullscreen() {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (exit) {
+          try {
+            var p = exit.call(document);
+            if (p && p.then) p.then(updateFsButtonVisibility).catch(updateFsButtonVisibility);
+          } catch (e) {}
+        }
+        try {
+          if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+        } catch (e) {}
+        if (unityApp) {
+          try { unityApp.SetFullscreen(0); } catch (e) {}
+        }
+        updateFsButtonVisibility();
+      }
+
+      function requestAppFullscreen(fromButton) {
+        if (isFullscreenActive()) {
+          if (fromButton) exitAppFullscreen();
+          else updateFsButtonVisibility();
+          return;
+        }
+        var target = container || document.documentElement;
+        var req = target.requestFullscreen || target.webkitRequestFullscreen || target.mozRequestFullScreen || target.msRequestFullscreen;
+
+        if (req) {
+          try {
+            var p = target === container && target.requestFullscreen
+              ? target.requestFullscreen({ navigationUI: "hide" })
+              : req.call(target);
+            if (p && p.then) {
+              p.then(function() {
+                tryLockLandscape();
+                updateFsButtonVisibility();
+              }).catch(function() {
+                if (fromButton && unityApp) {
+                  try { unityApp.SetFullscreen(1); } catch (e) {}
+                }
+              });
+            } else {
+              tryLockLandscape();
+              updateFsButtonVisibility();
+            }
+          } catch (e) {
+            if (fromButton && unityApp) {
+              try { unityApp.SetFullscreen(1); } catch (e2) {}
+            }
+          }
+        } else if (isIOS && fromButton && iosTip) {
+          iosTip.style.display = "block";
+          setTimeout(function() { iosTip.style.display = "none"; }, 6000);
+        }
+        if (isIOS) {
+          try { window.scrollTo(0, 1); } catch (e) {}
+        }
+      }
+
+      document.addEventListener("fullscreenchange", updateFsButtonVisibility);
+      document.addEventListener("webkitfullscreenchange", updateFsButtonVisibility);
+      window.addEventListener("resize", function() {
+        if (isIOS) { try { window.scrollTo(0, 1); } catch (e) {} }
+        updateFsButtonVisibility();
+      });
+
+      if (fsBtn) {
+        fsBtn.addEventListener("click", function(e) {
+          e.stopPropagation();
+          requestAppFullscreen(true);
+        });
+      }
+      window.FermaToggleFullscreen = function() {
+        requestAppFullscreen(true);
+      };
+
+      var isMobile = isIOS || /Android/i.test(navigator.userAgent);
+      if (isMobile && !isStandalone) {
+        var autoAttempted = false;
+        var onFirstTouch = function() {
+          if (autoAttempted) return;
+          autoAttempted = true;
+          requestAppFullscreen(false);
+        };
+        window.addEventListener("touchend", onFirstTouch, { passive: true, once: true });
+      }
+
+      updateFsButtonVisibility();
+
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: #d9534f; color: #fff; padding: 8px 12px; border-radius: 6px;';
+        else {
+          if (type == 'warning') div.style = 'background: #f0ad4e; color: #111; padding: 8px 12px; border-radius: 6px;';
+          setTimeout(function() {
+            if (div.parentNode) warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/public.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/public.data.gz",
+        frameworkUrl: buildUrl + "/public.framework.js.gz",
+        codeUrl: buildUrl + "/public.wasm.gz",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "Ferma3D",
+        productVersion: "0.1.0",
+        autoSyncPersistentDataPath: true,
+        showBanner: unityShowBanner
+      };
+
+      if (rotateHint) {
+        rotateHint.addEventListener("click", function(e) {
+          if (e.target === rotateClose) {
+            rotateDismissed = true;
+            updateFsButtonVisibility();
+            return;
+          }
+          requestAppFullscreen(true);
+        });
+      }
+
+      if (isMobile) {
+        config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      }
+
+      document.querySelector("#unity-loading-bar").style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function() {
+        createUnityInstance(canvas, config, function(progress) {
+          document.querySelector("#unity-progress-bar-full").style.width = (100 * progress) + "%";
+        }).then(function(unityInstance) {
+          unityApp = unityInstance;
+          document.querySelector("#unity-loading-bar").style.display = "none";
+          updateFsButtonVisibility();
+        }).catch(function(message) {
+          alert(message);
+        });
+      };
+
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>

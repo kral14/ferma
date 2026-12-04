@@ -277,10 +277,8 @@ app.use(express.static(publicDir, {
       res.setHeader('Content-Type', 'application/wasm');
     }
 
-    if (filePath.endsWith('index.html')) {
+    if (filePath.endsWith('index.html') || filePath.includes(`${path.sep}Build${path.sep}`)) {
       res.setHeader('Cache-Control', 'no-cache');
-    } else if (filePath.includes(`${path.sep}Build${path.sep}`)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
     }
   }
 }));

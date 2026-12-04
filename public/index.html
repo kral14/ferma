@@ -180,12 +180,13 @@
       }
 
       var buildUrl = "Build";
-      var loaderUrl = buildUrl + "/public.loader.js";
+      var buildVer = "?v=202612040947";
+      var loaderUrl = buildUrl + "/public.loader.js" + buildVer;
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/public.data.gz",
-        frameworkUrl: buildUrl + "/public.framework.js.gz",
-        codeUrl: buildUrl + "/public.wasm.gz",
+        dataUrl: buildUrl + "/public.data.gz" + buildVer,
+        frameworkUrl: buildUrl + "/public.framework.js.gz" + buildVer,
+        codeUrl: buildUrl + "/public.wasm.gz" + buildVer,
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "Ferma3D",

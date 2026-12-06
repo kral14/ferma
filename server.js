@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const { WebSocketServer } = require('ws');
 const cors = require('cors');
 const { Pool } = require('pg');
 
@@ -47,9 +48,14 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(orig, test);
 }
 
-function signToken(user) {
+async function signToken(user) {
+  const sid = crypto.randomUUID();
+  await pool.query("UPDATE users SET session_id=$2, save_seq=0 WHERE id=$1", [user.id, sid]);
+  for (const socket of connections) {
+    if (socket.user?.uid === user.id) checkSession(socket);
+  }
   const payload = {
-    uid: user.id,
+    uid: user.id, sid,
     usr: user.username,
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30
   };
@@ -76,15 +82,17 @@ function verifyToken(token) {
   }
 }
 
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   const hdr = req.headers.authorization || '';
   const token = hdr.startsWith('Bearer ') ? hdr.slice(7).trim() : '';
   const payload = verifyToken(token);
-  if (!payload) {
+  try {
+    if (payload?.sid && await active(payload)) { req.user = payload; return next(); }
+  } catch (err) { return next(err); }
+  {
     return res.status(401).json({ ok: false, error: 'Sessiya etibarsızdır, yenidən daxil olun.' });
   }
-  req.user = payload;
-  next();
+
 }
 
 function normalizeUsername(raw) {
@@ -108,6 +116,7 @@ async function initSchema() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS session_id TEXT, ADD COLUMN IF NOT EXISTS save_seq BIGINT NOT NULL DEFAULT 0");
   console.log('PostgreSQL cədvəlləri (users, farm_saves) hazırdır.');
 }
 
@@ -143,7 +152,7 @@ app.post('/api/auth/register', async (req, res) => {
       [username, hash]
     );
     const user = ins.rows[0];
-    const token = signToken(user);
+    const token = await signToken(user);
 
     const initialJson = req.body?.stateJson;
     if (initialJson && typeof initialJson === 'string' && initialJson.length > 10) {
@@ -178,7 +187,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const user = q.rows[0];
-    const token = signToken(user);
+    const token = await signToken(user);
 
     const saveQ = await pool.query('SELECT state_json FROM farm_saves WHERE user_id = $1', [user.id]);
     const stateJson = saveQ.rowCount > 0 ? JSON.stringify(saveQ.rows[0].state_json) : '';
@@ -236,16 +245,8 @@ app.post('/api/farm/save', authMiddleware, async (req, res) => {
     }
 
     const savedAtUnix = Number(req.body?.savedAtUnix || Math.floor(Date.now() / 1000));
-    await pool.query(
-      `INSERT INTO farm_saves (user_id, state_json, saved_at_unix, updated_at)
-       VALUES ($1, $2::jsonb, $3, NOW())
-       ON CONFLICT (user_id) DO UPDATE
-       SET state_json = EXCLUDED.state_json,
-           saved_at_unix = EXCLUDED.saved_at_unix,
-           updated_at = NOW()`,
-      [req.user.uid, JSON.stringify(parsed), savedAtUnix]
-    );
-
+    const result = await storeSave(req.user, parsed, savedAtUnix, null);
+    if (result !== 'ack') return res.status(result === 'revoked' ? 401 : 409).json({ok:false, error:result});
     res.json({ ok: true, savedAtUnix });
   } catch (err) {
     console.error('Save error:', err);
@@ -291,11 +292,86 @@ app.get('/', (_req, res) => {
   );
 });
 
+const connections = new Set();
+
+async function active(user) {
+  const result = await pool.query('SELECT 1 FROM users WHERE id=$1 AND session_id=$2', [user.uid, user.sid]);
+  return result.rowCount > 0;
+}
+
+async function storeSave(user, state, timestamp, seq) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const {rows} = await db.query('SELECT session_id, save_seq FROM users WHERE id=$1 FOR UPDATE', [user.uid]);
+    let result = 'revoked';
+    if (rows[0]?.session_id === user.sid) {
+      const previous = Number(rows[0].save_seq);
+      result = 'ack';
+      if (seq === null && previous > 0) result = 'socket_required';
+      else if (seq === null || seq > previous) {
+        await db.query(`INSERT INTO farm_saves(user_id,state_json,saved_at_unix) VALUES($1,$2,$3)
+          ON CONFLICT(user_id) DO UPDATE SET state_json=EXCLUDED.state_json,
+          saved_at_unix=EXCLUDED.saved_at_unix,updated_at=NOW()`, [user.uid, JSON.stringify(state),timestamp]);
+        if (seq !== null) await db.query('UPDATE users SET save_seq=$2 WHERE id=$1',[user.uid,seq]);
+      }
+    }
+    await db.query('COMMIT');
+    return result;
+  } catch (err) {
+    await db.query('ROLLBACK');
+    throw err;
+  } finally { db.release(); }
+}
+
+async function checkSession(socket) {
+  try {
+    if (socket.user.exp <= Date.now()/1000 || !await active(socket.user)) socket.close(4001,'revoked');
+    else if (socket.readyState === 1) socket.send(JSON.stringify({type:'heartbeat'}));
+  } catch { socket.close(1011,'database unavailable'); }
+}
+
+function attachSockets(server) {
+  const ws = new WebSocketServer({server, path:'/api/farm/socket', maxPayload: 2*1024*1024});
+  ws.on('connection', socket => {
+    connections.add(socket);
+    const deadline = setTimeout(() => socket.close(4001,'authentication required'),10000);
+    socket.on('close', () => { clearTimeout(deadline); connections.delete(socket); });
+    socket.on('error', () => socket.terminate());
+    let busy = false;
+    socket.on('message', async raw => {
+      if (busy) return socket.close(1008,'wait for acknowledgment');
+      busy = true;
+      try {
+        const msg = JSON.parse(raw.toString());
+        if (!socket.user) {
+          const user = verifyToken(msg.token);
+          if (!user?.sid || !await active(user)) return socket.close(4001,'revoked');
+          socket.user = user;
+          clearTimeout(deadline);
+          socket.send(JSON.stringify({type:'ready'}));
+        } else {
+          if (socket.user.exp <= Date.now()/1000) return socket.close(4001,'expired');
+          if (!Number.isSafeInteger(msg.seq) || msg.seq < 1 || typeof msg.stateJson !== 'string')
+            return socket.close(1008,'invalid save');
+          const state = JSON.parse(msg.stateJson);
+          const result = await storeSave(socket.user,state,Math.floor(Date.now()/1000),msg.seq);
+          if (result === 'revoked') return socket.close(4001,'revoked');
+          socket.send(JSON.stringify({type:'ack',seq:msg.seq}));
+        }
+      } catch { socket.close(1011,'save failed'); }
+      finally { busy = false; }
+    });
+  });
+  setInterval(() => { for (const socket of connections) if (socket.user) checkSession(socket); },5000).unref();
+}
+
 initSchema()
   .then(() => {
-    app.listen(PORT, '0.0.0.0', () => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
       console.log(`FermaServer işləyir: http://0.0.0.0:${PORT}`);
     });
+    attachSockets(server);
   })
   .catch((err) => {
     console.error('PostgreSQL başlanğıc xətası:', err);
